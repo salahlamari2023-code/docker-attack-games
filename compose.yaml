@@ -1,0 +1,52 @@
+services: 
+
+  attacker:
+    build:
+      context: ./attacker
+      args:
+        PLAYER_PASSWORD: ${PLAYER_PASSWORD}
+    ports:
+      - "127.0.0.1:2222:22"
+    networks:
+      - attack-net
+
+  proxy:
+    image: nginx:alpine
+    volumes:
+      - ./proxy/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - web-app
+    networks:
+      - attack-net
+      - internal-net
+      
+  web-app:
+    build: ./web-app
+    env_file: .env
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - internal-net
+
+  db:                        
+    image: postgres:17-alpine   
+    env_file: .env          
+    volumes:
+      - db-data:/var/lib/postgresql/data           
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro   
+    healthcheck:             
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s           
+      timeout: 3s
+      retries: 10
+    networks:
+      - internal-net         
+
+networks:
+  attack-net:
+  internal-net:
+    internal: true          
+
+volumes:
+  db-data:                  
